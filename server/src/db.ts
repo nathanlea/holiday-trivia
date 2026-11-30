@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { Sequelize, Transaction } from 'sequelize';
+import { DataTypes, Sequelize, Transaction } from 'sequelize';
 import { DATA_DIR, DB_STORAGE } from './config';
 import { Game, initGameModel } from './model/game';
 import { Question, initQuestionModel } from './model/question';
@@ -68,6 +68,16 @@ export async function initializeDatabase(): Promise<void> {
     await sequelize.query('PRAGMA foreign_keys = ON;');
     await sequelize.query('PRAGMA busy_timeout = 5000;');
     await sequelize.sync();
+    await addMissingColumns();
+}
+
+// sync() does not alter existing tables, so add columns introduced after a database was created.
+async function addMissingColumns(): Promise<void> {
+    const queryInterface = sequelize.getQueryInterface();
+    const questionColumns = await queryInterface.describeTable('questions');
+    if (!questionColumns.parts_json) {
+        await queryInterface.addColumn('questions', 'parts_json', { type: DataTypes.TEXT, allowNull: true });
+    }
 }
 
 export { Game, Question, Round, Submission, SubmissionResult, Team, Wager };

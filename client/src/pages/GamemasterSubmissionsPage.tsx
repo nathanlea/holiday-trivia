@@ -5,6 +5,7 @@ import { gradeSubmission } from '../api';
 import { useTriviaSocket } from '../hooks/useTriviaSocket';
 import { loadHostSession } from '../hostSession';
 import NumericGradeComparison from '../components/NumericGradeComparison';
+import MatchingGradeComparison from '../components/MatchingGradeComparison';
 
 type SubmissionStatus = SubmissionView['answers'][number]['status'];
 type QueueFilter = 'all' | 'in_review' | 'graded' | 'waiting';
@@ -352,7 +353,7 @@ function GamemasterSubmissionsPage(): JSX.Element {
                                             {selectedSubmission.answers.map((answer) => {
                                                 const draftStatus = answer.status;
                                                 const question = selectedRound?.questions.find((entry) => entry.id === answer.questionId);
-                                                const hasChoices = Boolean(question?.choices && question.choices.length);
+                                                const hasChoices = Boolean(question?.choices && question.choices.length) && question?.type !== 'matching';
                                                 const fullPoints = selectedRound?.isFinal
                                                     ? selectedSubmission.wagerAmount ?? 0 : answer.pointValue ?? 0;
                                                 return (
@@ -379,10 +380,12 @@ function GamemasterSubmissionsPage(): JSX.Element {
                                                                     </span>
                                                                 </div>
                                                             </header>
-                                                            <div>
-                                                                <span className="grading-response-label">Team answer</span>
-                                                                <p className="submission-answer-text">{answer.response || '—'}</p>
-                                                            </div>
+                                                            {question?.type !== 'matching' && (
+                                                                <div>
+                                                                    <span className="grading-response-label">Team answer</span>
+                                                                    <p className="submission-answer-text">{answer.response || '—'}</p>
+                                                                </div>
+                                                            )}
                                                             {question?.correctAnswerText && !question.numericConfig && (
                                                                 <p className="submission-answer-hint">Correct answer: {question.correctAnswerText}</p>
                                                             )}
@@ -399,6 +402,15 @@ function GamemasterSubmissionsPage(): JSX.Element {
                                                                     config={question.numericConfig}
                                                                     assignedPoints={fullPoints}
                                                                     isFinal={Boolean(selectedRound?.isFinal)}
+                                                                    awardedPoints={answer.awardedPoints}
+                                                                    status={answer.status}
+                                                                />
+                                                            )}
+                                                            {question?.type === 'matching' && (
+                                                                <MatchingGradeComparison
+                                                                    question={question}
+                                                                    response={answer.response}
+                                                                    assignedPoints={fullPoints}
                                                                     awardedPoints={answer.awardedPoints}
                                                                     status={answer.status}
                                                                 />

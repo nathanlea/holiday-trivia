@@ -36,16 +36,22 @@ export interface NumericScoringConfig {
     }>;
 }
 
+export type QuestionType = 'mcq' | 'open' | 'numeric' | 'matching';
+
 export interface RoundQuestionView {
     id: string;
     order: number;
-    type: 'mcq' | 'open' | 'numeric';
+    type: QuestionType;
     text: string;
     choices?: string[];
+    /** Matching questions: prompts that each get one distinct choice. */
+    parts?: string[];
     explanation?: string | null;
     correctChoiceIndices?: number[] | null;
     correctAnswerText?: string | null;
     numericConfig?: NumericScoringConfig | null;
+    /** Matching questions: correct choice index for each part (revealed to the gamemaster or after close). */
+    correctMatches?: number[] | null;
 }
 
 export type RoundMode = 'standard' | 'final' | 'wager';

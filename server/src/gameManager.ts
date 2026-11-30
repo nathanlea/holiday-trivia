@@ -16,11 +16,13 @@ import { generateGameCode, generateToken, normalizeName, nowUtc } from './utils'
 import { TEAM_TOKEN_BYTES } from './config';
 import { assertAdminSecret } from './auth';
 import { gradeNumericResponse, parseNumericResponse } from '../../shared/numericScoring';
+import { gradeMatchingResponse, parseMatchingResponse } from '../../shared/matchingScoring';
 import {
     ClientRole,
     GameSummary,
     GamemasterGameState,
     NumericScoringConfig,
+    QuestionType,
     RoundQuestionView,
     RoundStateView,
     RoundStatus,
@@ -53,11 +55,13 @@ interface ImportMeta {
 
 interface ImportQuestion {
     id?: string;
-    type: 'mcq' | 'open' | 'numeric';
+    type: QuestionType;
     text: string;
     choices?: string[];
+    parts?: string[];
     correctChoiceIndex?: number;
     correctChoiceIndices?: number[];
+    correctMatches?: number[];
     answer?: string | number;
     explanation?: string;
     numericConfig?: NumericScoringConfig;
@@ -220,6 +224,7 @@ export class GameManager {
                         const choicesJson = question.choices ? JSON.stringify(question.choices) : null;
                         const correctJson = this.encodeCorrectAnswer(question);
                         const numericConfigJson = question.numericConfig ? JSON.stringify(question.numericConfig) : null;
+                        const partsJson = question.type === 'matching' ? JSON.stringify(question.parts) : null;
 
                         await Question.create(
                             {
@@ -232,6 +237,7 @@ export class GameManager {
                                 correctJson,
                                 explanation: question.explanation ?? null,
                                 numericConfigJson,
+                                partsJson,
                             },
                             { transaction }
                         );
@@ -266,6 +272,7 @@ export class GameManager {
                         const choicesJson = question.choices ? JSON.stringify(question.choices) : null;
                         const correctJson = this.encodeCorrectAnswer(question);
                         const numericConfigJson = question.numericConfig ? JSON.stringify(question.numericConfig) : null;
+                        const partsJson = question.type === 'matching' ? JSON.stringify(question.parts) : null;
 
                         await Question.create(
                             {
@@ -278,6 +285,7 @@ export class GameManager {
                                 correctJson,
                                 explanation: question.explanation ?? null,
                                 numericConfigJson,
+                                partsJson,
                             },
                             { transaction }
                         );
@@ -479,6 +487,11 @@ export class GameManager {
             if (question.type === 'numeric' && answer.response.trim()) {
                 assert(parseNumericResponse(answer.response) !== null, 400, 'Numeric answers must be valid numbers');
             }
+            if (question.type === 'matching') {
+                const { parts, choices } = this.getMatchingShape(question);
+                assert(parseMatchingResponse(answer.response, parts.length, choices.length) !== null, 400,
+                    'Matching answers must pick a different choice for each part');
+            }
 
             if (round.isFinal) {
                 assignedPoints.push(0);
@@ -539,6 +552,10 @@ export class GameManager {
                 } else if (question.type === 'numeric' && question.numericConfigJson) {
                     const config = JSON.parse(question.numericConfigJson) as NumericScoringConfig;
                     ({ status, awardedPoints } = gradeNumericResponse(answer.response, config, assignedPoint, round.isFinal));
+                } else if (question.type === 'matching' && question.correctJson) {
+                    const correctMatches = JSON.parse(question.correctJson) as number[];
+                    const { choices } = this.getMatchingShape(question);
+                    ({ status, awardedPoints } = gradeMatchingResponse(answer.response, correctMatches, choices.length, assignedPoint));
                 }
 
                 await SubmissionResult.create(
@@ -654,7 +671,7 @@ export class GameManager {
                 if (grade.awardedPoints !== undefined) {
                     // Use custom awarded points if provided (for partial credit)
                     awarded = grade.awardedPoints;
-                } else if (question.type === 'numeric' && grade.status === result.status) {
+                } else if ((question.type === 'numeric' || question.type === 'matching') && grade.status === result.status) {
                     awarded = result.awardedPoints;
                 } else if (grade.status === 'correct') {
                     awarded = result.assignedPoint ?? 0;
@@ -1047,6 +1064,7 @@ export class GameManager {
 
         let correctChoiceIndices: number[] | null = null;
         let correctAnswerText: string | null = null;
+        let correctMatches: number[] | null = null;
 
         if (shouldReveal && correct !== null) {
             if (row.type === 'mcq') {
@@ -1055,6 +1073,8 @@ export class GameManager {
                 } else if (typeof correct === 'number') {
                     correctChoiceIndices = [correct];
                 }
+            } else if (row.type === 'matching') {
+                correctMatches = Array.isArray(correct) ? correct as number[] : null;
             } else if (typeof correct === 'string') {
                 correctAnswerText = correct;
             } else if (typeof correct === 'number') {
@@ -1062,19 +1082,30 @@ export class GameManager {
             }
         }
 
-        const questionType = row.type === 'mcq' ? 'mcq' : row.type === 'numeric' ? 'numeric' : 'open';
+        const questionType: QuestionType = row.type === 'mcq' || row.type === 'numeric' || row.type === 'matching'
+            ? row.type
+            : 'open';
 
         return {
             id: row.id,
             order: row.questionIndex,
-            type: questionType as 'mcq' | 'open' | 'numeric',
+            type: questionType,
             text: row.text,
             choices,
+            parts: row.partsJson ? (JSON.parse(row.partsJson) as string[]) : undefined,
             explanation: shouldReveal ? row.explanation ?? null : null,
             correctChoiceIndices,
             correctAnswerText,
             numericConfig: shouldReveal ? numericConfig ?? null : null,
+            correctMatches,
         };
+    }
+
+    private getMatchingShape(question: Question): { parts: string[]; choices: string[] } {
+        const parts = question.partsJson ? JSON.parse(question.partsJson) as string[] : [];
+        const choices = question.choicesJson ? JSON.parse(question.choicesJson) as string[] : [];
+        assert(parts.length > 0 && choices.length > 0, 500, 'Matching question is missing parts or choices');
+        return { parts, choices };
     }
 
     private computeTimeRemaining(round?: RoundStateView): number | null {
@@ -1153,9 +1184,11 @@ export class GameManager {
             });
             round.questions.forEach((question, qIndex) => {
                 assert(question, 400, `Question ${qIndex + 1} in round ${index + 1} is invalid`);
-                assert(question.type === 'mcq' || question.type === 'open' || question.type === 'numeric', 400, 'Question type must be mcq, open, or numeric');
+                assert(['mcq', 'open', 'numeric', 'matching'].includes(question.type), 400, 'Question type must be mcq, open, numeric, or matching');
                 assert(typeof question.text === 'string' && question.text.trim().length > 0, 400, 'Question text is required');
-                if (question.type === 'mcq') {
+                if (question.type === 'matching') {
+                    this.validateMatchingQuestion(question, !!round.isFinal);
+                } else if (question.type === 'mcq') {
                     assert(Array.isArray(question.choices) && question.choices.length >= 2, 400, 'MCQ questions require at least two choices');
                     if (question.correctChoiceIndices) {
                         assert(Array.isArray(question.correctChoiceIndices) && question.correctChoiceIndices.length > 0, 400, 'correctChoiceIndices must include at least one index');
@@ -1189,6 +1222,18 @@ export class GameManager {
         return value as ImportPayload;
     }
 
+    private validateMatchingQuestion(question: ImportQuestion, isFinal: boolean): void {
+        assert(!isFinal, 400, 'Matching questions are not allowed in the final round');
+        const { parts, choices, correctMatches } = question;
+        const isTextList = (list: unknown): list is string[] => Array.isArray(list) &&
+            list.every((entry) => typeof entry === 'string' && entry.trim().length > 0);
+        assert(isTextList(parts) && parts.length >= 2, 400, 'Matching questions require at least two parts');
+        assert(isTextList(choices) && choices.length >= parts.length, 400, 'Matching questions need at least one choice per part');
+        assert(Array.isArray(correctMatches) && correctMatches.length === parts.length, 400, 'correctMatches must list one choice index per part');
+        assert(correctMatches.every((index) => Number.isInteger(index) && index >= 0 && index < choices.length), 400, 'correctMatches must reference valid choice indexes');
+        assert(new Set(correctMatches).size === correctMatches.length, 400, 'correctMatches must use each choice at most once');
+    }
+
     private encodeCorrectAnswer(question: ImportQuestion): string | null {
         if (question.type === 'mcq') {
             if (Array.isArray(question.correctChoiceIndices)) {
@@ -1198,6 +1243,9 @@ export class GameManager {
         }
         if (question.type === 'numeric' && question.numericConfig) {
             return JSON.stringify(question.numericConfig.correctAnswer);
+        }
+        if (question.type === 'matching') {
+            return JSON.stringify(question.correctMatches);
         }
         return question.answer ? JSON.stringify(question.answer) : null;
     }

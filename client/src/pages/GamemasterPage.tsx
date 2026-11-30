@@ -777,6 +777,18 @@ function GamemasterPage({ onConnectionStatusChange, onSessionChange }: Gamemaste
                             {currentRound.questions.map((question) => (
                                 <li key={question.id}>
                                     <strong>Q{question.order + 1}:</strong> {question.text}
+                                    {question.parts && question.parts.length > 0 && (
+                                        <ul className="choices-preview">
+                                            {question.parts.map((part, index) => {
+                                                const match = question.correctMatches?.[index];
+                                                return (
+                                                    <li key={index}>
+                                                        {part}{match != null && question.choices?.[match] ? ` → ${question.choices[match]}` : ''}
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    )}
                                     {question.choices && question.choices.length > 0 && (
                                         <ul className="choices-preview">
                                             {question.choices.map((choice, index) => (

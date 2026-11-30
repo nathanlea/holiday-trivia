@@ -112,6 +112,27 @@ describe('Optional answers and advisory team timer', () => {
         expect(submitWager).toHaveBeenCalledWith('LUNCH', 'team', 'token', 'round', 5);
     });
 
+    it('moves a matching choice instead of allowing duplicates and submits one pick per part', async () => {
+        state.currentRound!.questions = [{
+            id: 'question', order: 0, type: 'matching', text: 'Match the reindeer',
+            parts: ['Red nose', 'Fastest', 'Loves dancing'], choices: ['Rudolph', 'Dasher', 'Dancer', 'Comet'],
+        }];
+        render();
+        const pick = (part: number, choice: string) => act(() => {
+            renderer!.root.findAllByType('select')[part].props.onChange({ target: { value: choice } });
+        });
+        pick(0, '0');
+        pick(1, '1');
+        pick(2, '0');
+        const selects = renderer!.root.findAllByType('select');
+        expect(selects.slice(0, 3).map((select) => select.props.value)).toEqual(['', 1, 0]);
+        expect(JSON.stringify(selects[1].findAllByType('option')[1].children)).toContain('(used)');
+        await act(async () => { await renderer!.root.findByType('form').props.onSubmit({ preventDefault: vi.fn() }); });
+        expect(submitAnswers).toHaveBeenCalledWith(expect.objectContaining({
+            answers: [{ questionId: 'question', response: '[null,1,0]', pointValue: 10 }],
+        }));
+    });
+
     it('does not show an answer form or floating timer once the host closes the round', () => {
         state.currentRound!.status = 'closed';
         render();

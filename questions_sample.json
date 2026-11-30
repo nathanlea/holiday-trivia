@@ -82,6 +82,45 @@
             ]
         },
         {
+            "id": "r2",
+            "label": "Holiday Movies",
+            "pointOptions": [
+                7,
+                9
+            ],
+            "timeLimitSeconds": 60,
+            "questions": [
+                {
+                    "id": "q5",
+                    "type": "matching",
+                    "text": "Match each holiday movie to the year it was released.",
+                    "parts": [
+                        "Elf",
+                        "Home Alone",
+                        "The Polar Express"
+                    ],
+                    "choices": [
+                        "1990",
+                        "2003",
+                        "2004",
+                        "1989"
+                    ],
+                    "correctMatches": [
+                        1,
+                        0,
+                        2
+                    ],
+                    "explanation": "Elf (2003), Home Alone (1990), The Polar Express (2004). 1989 is a distractor."
+                },
+                {
+                    "id": "q6",
+                    "type": "open",
+                    "text": "What is the name of the Grinch's dog?",
+                    "answer": "Max"
+                }
+            ]
+        },
+        {
             "id": "final",
             "pointOptions": [
                 0

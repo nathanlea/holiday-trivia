@@ -1458,6 +1458,29 @@ button:disabled {
     font-weight: 700;
 }
 
+.matching-grade-comparison ul {
+    margin: 0.4rem 0;
+    padding-left: 0;
+    list-style: none;
+}
+
+.matching-part--incorrect {
+    color: var(--holiday-danger-ink);
+}
+
+.matching-parts {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.5rem;
+}
+
+.matching-parts legend {
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+}
+
 .scoreboard-display-footer .connection-indicator.online {
     color: #b7f7cb;
     background: #ffffff14;

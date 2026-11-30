@@ -619,4 +619,73 @@ describe('GameManager scoring', () => {
         // Final score: 100 - 50 = 50
         expect(teamRecord?.score).toBe(50);
     });
+
+    describe('matching questions', () => {
+        const matchingQuestion = {
+            type: 'matching',
+            text: 'Match each movie to its release year.',
+            parts: ['Elf', 'Home Alone', 'The Polar Express'],
+            choices: ['1990', '2003', '2004', '1989'],
+            correctMatches: [1, 0, 2],
+        };
+
+        async function setupMatchingRound() {
+            const game = await manager.createGame('Matching Test', '123456');
+            await manager.importGameData(game.code, '123456', {
+                rounds: [{
+                    pointOptions: [7, 3],
+                    questions: [matchingQuestion, { type: 'open', text: 'Who wrote Hamlet?', answer: 'Shakespeare' }],
+                }],
+            });
+            const team = await manager.joinTeam(game.code, 'Alpha Team');
+            const round = await getRoundByMode(game.id, 'standard');
+            const [matching, open] = await Question.findAll({ where: { roundId: round!.id }, order: [['questionIndex', 'ASC']] });
+            await manager.openRound(game.code, '123456', round!.id);
+            const submit = (response: string) => manager.submitAnswers(game.code, team.teamId, team.teamToken, round!.id, [
+                { questionId: matching.id, response, pointValue: 7 },
+                { questionId: open.id, response: '', pointValue: 3 },
+            ]);
+            return { team, submit };
+        }
+
+        it('awards a rounded third of the point value per correct match', async () => {
+            const { team, submit } = await setupMatchingRound();
+
+            await submit('[1,3,0]');
+
+            const submission = await Submission.findOne({ where: { teamId: team.teamId } });
+            expect(submission?.status).toBe('graded');
+            expect((await Team.findByPk(team.teamId))?.score).toBe(2);
+        });
+
+        it.each([
+            ['[1,0,2]', 7],
+            ['[1,0,null]', 5],
+            ['[3,2,1]', 0],
+        ])('scores %s as %i points', async (response, expected) => {
+            const { team, submit } = await setupMatchingRound();
+
+            await submit(response);
+
+            expect((await Team.findByPk(team.teamId))?.score).toBe(expected);
+        });
+
+        it('rejects duplicate or out-of-range selections', async () => {
+            const { submit } = await setupMatchingRound();
+
+            await expect(submit('[1,1,0]')).rejects.toThrow('different choice for each part');
+            await expect(submit('[1,0,9]')).rejects.toThrow('different choice for each part');
+        });
+
+        it('rejects invalid matching imports and final-round matching', async () => {
+            const game = await manager.createGame('Matching Import', '123456');
+            const importWith = (question: object, isFinal = false) => manager.importGameData(game.code, '123456', {
+                rounds: [{ pointOptions: isFinal ? [0] : [5], isFinal, questions: [question] }],
+            });
+
+            await expect(importWith({ ...matchingQuestion, correctMatches: [1, 1, 2] })).rejects.toThrow('at most once');
+            await expect(importWith({ ...matchingQuestion, choices: ['1990', '2003'] })).rejects.toThrow('one choice per part');
+            await expect(importWith(matchingQuestion, true)).rejects.toThrow('not allowed in the final round');
+        });
+    });
 });

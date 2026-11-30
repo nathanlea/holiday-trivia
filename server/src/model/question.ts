@@ -20,6 +20,7 @@ export class Question extends Model<InferAttributes<Question>, InferCreationAttr
     declare correctJson: string | null;
     declare explanation: string | null;
     declare numericConfigJson: string | null;
+    declare partsJson: CreationOptional<string | null>;
 
     declare round?: NonAttribute<Round>;
     declare results?: NonAttribute<SubmissionResult[]>;
@@ -68,6 +69,11 @@ export function initQuestionModel(sequelize: Sequelize): typeof Question {
                 type: DataTypes.TEXT,
                 allowNull: true,
                 field: 'numeric_config_json',
+            },
+            partsJson: {
+                type: DataTypes.TEXT,
+                allowNull: true,
+                field: 'parts_json',
             },
         },
         {

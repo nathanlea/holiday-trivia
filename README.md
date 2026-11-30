@@ -224,6 +224,31 @@ zero-point results. Correct/Incorrect explicitly apply the full win/loss; Custom
 accepts negative points for final-round penalties. Reset removes the grade and its
 points until the host grades it again.
 
+### Matching questions
+
+A `matching` question has several `parts` (typically three). Teams pick one entry
+from `choices` for each part, and each choice can be used only once (`choices` may
+include extra distractors). `correctMatches` lists the correct choice index for each
+part, in order. Matching questions are graded automatically: each correct part earns
+an equal share of the point value the team assigned, with the total rounded to the
+nearest point (for 7 points: 1 right = 2, 2 right = 5, 3 right = 7). The host can
+still override the grade. Matching questions are not allowed in the final round.
+
+```json
+{
+    "id": "q5",
+    "type": "matching",
+    "text": "Match each holiday movie to the year it was released.",
+    "parts": ["Elf", "Home Alone", "The Polar Express"],
+    "choices": ["1990", "2003", "2004", "1989"],
+    "correctMatches": [1, 0, 2],
+    "explanation": "Elf (2003), Home Alone (1990), The Polar Express (2004)."
+}
+```
+
+A matching question uses one of the round's `pointOptions`, like any other question.
+See `questions_sample.json` for a complete round.
+
 ## Updates, backups, and teardown
 
 Before deploying an update, stop submissions and back up the database:

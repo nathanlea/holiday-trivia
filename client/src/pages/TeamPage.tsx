@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { GameSummary, RoundStateView } from '@shared/types';
+import type { GameSummary, RoundQuestionView, RoundStateView } from '@shared/types';
+import { encodeMatchingResponse, parseMatchingResponse } from '@shared/matchingScoring';
 import { fetchOpenGame, joinTeam, submitAnswers, submitWager } from '../api';
 import { useTriviaSocket } from '../hooks/useTriviaSocket';
 
@@ -369,6 +370,22 @@ function TeamPage({ onConnectionStatusChange, onSessionChange }: TeamPageProps):
         }));
     };
 
+    const getMatchingSelections = (question: RoundQuestionView, response: string) => {
+        const partCount = question.parts?.length ?? 0;
+        return parseMatchingResponse(response, partCount, question.choices?.length ?? 0)
+            ?? Array.from({ length: partCount }, () => null);
+    };
+
+    const handleMatchingChange = (question: RoundQuestionView, partIndex: number, choice: number | null) => {
+        setAnswers((prev) => {
+            const current = prev[question.id] ?? { response: '', pointValue: null };
+            // A choice can only be matched once, so picking it here clears it from any other part.
+            const selections = getMatchingSelections(question, current.response).map((entry, index) =>
+                index === partIndex ? choice : entry === choice ? null : entry);
+            return { ...prev, [question.id]: { ...current, response: encodeMatchingResponse(selections) } };
+        });
+    };
+
     const handlePointValueChange = (questionId: string, value: number | null) => {
         setAnswers((prev) => {
             const next: Record<string, AnswerDraft> = { ...prev };
@@ -637,6 +654,40 @@ function TeamPage({ onConnectionStatusChange, onSessionChange }: TeamPageProps):
                                         ))}
                                     </ul>
                                 )}
+                                {question.type === 'matching' ? (() => {
+                                    const selections = getMatchingSelections(question, draft.response);
+                                    return (
+                                        <fieldset className="matching-parts">
+                                            <legend>
+                                                Your Matches (optional) · each choice once · each correct match earns 1/{selections.length} of the points
+                                            </legend>
+                                            {question.parts?.map((part, partIndex) => (
+                                                <label className="field" key={partIndex}>
+                                                    <span>{part}</span>
+                                                    <select
+                                                        value={selections[partIndex] ?? ''}
+                                                        onChange={(event) => handleMatchingChange(
+                                                            question,
+                                                            partIndex,
+                                                            event.target.value ? Number(event.target.value) : null,
+                                                        )}
+                                                    >
+                                                        <option value="">Select a match</option>
+                                                        {question.choices?.map((choice, choiceIndex) => {
+                                                            const usedElsewhere = selections.some((entry, index) =>
+                                                                index !== partIndex && entry === choiceIndex);
+                                                            return (
+                                                                <option key={choiceIndex} value={choiceIndex}>
+                                                                    {choice}{usedElsewhere ? ' (used)' : ''}
+                                                                </option>
+                                                            );
+                                                        })}
+                                                    </select>
+                                                </label>
+                                            ))}
+                                        </fieldset>
+                                    );
+                                })() : (
                                 <label className="field">
                                     <span>Your Answer (optional)</span>
                                     {question.type === 'numeric' ? (
@@ -657,6 +708,7 @@ function TeamPage({ onConnectionStatusChange, onSessionChange }: TeamPageProps):
                                         />
                                     )}
                                 </label>
+                                )}
                                 {!round.isFinal && (
                                     <label className="field">
                                         <span>Point Value</span>
