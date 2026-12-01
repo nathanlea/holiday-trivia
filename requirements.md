@@ -194,7 +194,7 @@ Minimal import schema (informal, rounds-first):
       "questions": [
         {
           "id": "q1",
-          "type": "mcq",               // "mcq", "open", "numeric", or "matching"
+          "type": "mcq",               // "mcq", "open", "numeric", "matching", or "multipart"
           "text": "Which planet is known as the Red Planet?",
           "choices": ["Earth","Mars","Venus","Jupiter"],
           "correctChoiceIndex": 1,
@@ -215,6 +215,7 @@ Notes on the import format
 - IDs should be unique within a file. The server may reassign or namespace IDs on import.
 - For MCQ questions with multiple correct answers, use "correctChoiceIndices": [0,2].
 - For matching questions, provide "parts" (e.g. three prompts), "choices" (one or more per part; extras act as distractors), and "correctMatches" with the correct choice index for each part. Teams pick a different choice for each part; each correct part auto-scores an equal share of the assigned point value (total rounded to the nearest point). Not allowed in the final round.
+- For multipart questions, provide "parts" (e.g. three prompts) and "answers" with the expected free-text answer for each part. Teams type an answer for each part; blank parts are auto-marked incorrect and the gamemaster marks the rest individually. Each correct part scores an equal share of the assigned point value (total rounded to the nearest point). Not allowed in the final round.
 - The server will store the correct answers but only reveal them when the gamemaster triggers a reveal.
 - Additional optional fields: tags (array), difficulty, roundHint, media (URL).
 

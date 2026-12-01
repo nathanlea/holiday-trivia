@@ -218,6 +218,46 @@ describe('Immediate host grading', () => {
             .findByType('h4').children.join('')).toBe('Team 0');
     });
 
+    it('grades multipart answers per part and maps whole-question buttons to every part', async () => {
+        updateState({
+            ...currentState,
+            rounds: [{
+                ...currentState.rounds[0], isFinal: false, mode: 'standard', pointOptions: [7],
+                questions: [{
+                    id: 'question', order: 0, type: 'multipart', text: 'Name the ghosts',
+                    parts: ['First', 'Second', 'Third'], correctPartAnswers: ['Past', 'Present', 'Future'],
+                }],
+            }],
+            submissions: [{
+                ...currentState.submissions[0], wagerAmount: null,
+                answers: [{
+                    questionId: 'question', response: '["Past","Presents",""]', pointValue: 7,
+                    status: 'pending', awardedPoints: 0, partStatuses: ['pending', 'pending', 'incorrect'],
+                }],
+            }],
+        });
+        const panel = renderer.root.findByProps({ className: 'multipart-grade' });
+        expect(JSON.stringify(renderer.toJSON())).toContain('Presents');
+        expect(JSON.stringify(renderer.toJSON())).toContain('Correct answer: ');
+        await act(async () => {
+            await panel.findByProps({ 'aria-label': 'Grade First' }).findAllByType('button')[0].props.onClick();
+        });
+        expect(gradeSubmission).toHaveBeenLastCalledWith('LUNCH', 'test-secret', 'submission', [{
+            questionId: 'question', status: 'pending', partStatuses: ['correct', 'pending', 'incorrect'],
+        }]);
+        await act(async () => { await button('Reset').props.onClick(); });
+        expect(gradeSubmission).toHaveBeenLastCalledWith('LUNCH', 'test-secret', 'submission', [{
+            questionId: 'question', status: 'pending', partStatuses: ['pending', 'pending', 'incorrect'],
+        }]);
+        await act(async () => {
+            await renderer.root.findByProps({ 'aria-label': 'Grade Name the ghosts' }).findAllByType('button')[0].props.onClick();
+        });
+        expect(gradeSubmission).toHaveBeenLastCalledWith('LUNCH', 'test-secret', 'submission', [{
+            questionId: 'question', status: 'correct', partStatuses: ['correct', 'correct', 'correct'],
+        }]);
+        expect(renderer.root.findAllByType('button').some((entry) => entry.children.join('').startsWith('50%'))).toBe(false);
+    });
+
     it('shows connection trouble in the reserved feedback area and pauses grading', () => {
         const answers = renderer.root.findByProps({ className: 'submission-answers' });
         updateState(currentState, false);

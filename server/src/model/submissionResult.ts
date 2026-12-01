@@ -18,6 +18,7 @@ export class SubmissionResult extends Model<InferAttributes<SubmissionResult>, I
     declare status: string;
     declare awardedPoints: number;
     declare updatedAt: string;
+    declare partStatusesJson: CreationOptional<string | null>;
 
     declare submission?: NonAttribute<Submission>;
     declare question?: NonAttribute<Question>;
@@ -62,6 +63,11 @@ export function initSubmissionResultModel(sequelize: Sequelize): typeof Submissi
                 type: DataTypes.STRING,
                 allowNull: false,
                 field: 'updated_at',
+            },
+            partStatusesJson: {
+                type: DataTypes.TEXT,
+                allowNull: true,
+                field: 'part_statuses_json',
             },
         },
         {

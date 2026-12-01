@@ -249,6 +249,27 @@ still override the grade. Matching questions are not allowed in the final round.
 A matching question uses one of the round's `pointOptions`, like any other question.
 See `questions_sample.json` for a complete round.
 
+### Multipart questions
+
+A `multipart` question asks for several free-text answers (typically three), one per
+entry in `parts`. `answers` lists the expected answer for each part and is shown to
+the host while grading. Blank parts are marked incorrect automatically; the host marks
+each remaining part Correct or Incorrect on the submissions page. Scoring matches
+matching questions: each correct part earns an equal share of the assigned point value,
+with the total rounded to the nearest point. The whole-question Correct, Incorrect, and
+Reset buttons set every part at once, and Custom still overrides the total. Multipart
+questions are not allowed in the final round.
+
+```json
+{
+    "id": "q7",
+    "type": "multipart",
+    "text": "Name the three ghosts that visit Scrooge in 'A Christmas Carol'.",
+    "parts": ["First ghost", "Second ghost", "Third ghost"],
+    "answers": ["Ghost of Christmas Past", "Ghost of Christmas Present", "Ghost of Christmas Yet to Come"]
+}
+```
+
 ## Updates, backups, and teardown
 
 Before deploying an update, stop submissions and back up the database:

@@ -131,7 +131,12 @@ export async function gradeSubmission(
     gameCode: string,
     pin: string,
     submissionId: string,
-    grades: Array<{ questionId: string; status: SubmissionView['answers'][number]['status']; awardedPoints?: number }>,
+    grades: Array<{
+        questionId: string;
+        status: SubmissionView['answers'][number]['status'];
+        awardedPoints?: number;
+        partStatuses?: Array<SubmissionView['answers'][number]['status']>;
+    }>,
 ) {
     return request<void>(`/api/games/${gameCode}/submissions/${submissionId}/grade`, {
         method: 'POST',

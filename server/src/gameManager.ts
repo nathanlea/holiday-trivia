@@ -18,6 +18,12 @@ import { assertAdminSecret } from './auth';
 import { gradeNumericResponse, parseNumericResponse } from '../../shared/numericScoring';
 import { gradeMatchingResponse, parseMatchingResponse } from '../../shared/matchingScoring';
 import {
+    PartStatus,
+    gradeMultipartParts,
+    initialPartStatuses,
+    parseMultipartResponse,
+} from '../../shared/multipartScoring';
+import {
     ClientRole,
     GameSummary,
     GamemasterGameState,
@@ -62,6 +68,7 @@ interface ImportQuestion {
     correctChoiceIndex?: number;
     correctChoiceIndices?: number[];
     correctMatches?: number[];
+    answers?: string[];
     answer?: string | number;
     explanation?: string;
     numericConfig?: NumericScoringConfig;
@@ -91,6 +98,8 @@ interface GradePayload {
     questionId: string;
     status: 'pending' | 'correct' | 'incorrect';
     awardedPoints?: number;
+    /** Multipart questions: per-part marks; the question's status and points are derived from them. */
+    partStatuses?: PartStatus[];
 }
 
 export class GameManager {
@@ -224,7 +233,7 @@ export class GameManager {
                         const choicesJson = question.choices ? JSON.stringify(question.choices) : null;
                         const correctJson = this.encodeCorrectAnswer(question);
                         const numericConfigJson = question.numericConfig ? JSON.stringify(question.numericConfig) : null;
-                        const partsJson = question.type === 'matching' ? JSON.stringify(question.parts) : null;
+                        const partsJson = question.type === 'matching' || question.type === 'multipart' ? JSON.stringify(question.parts) : null;
 
                         await Question.create(
                             {
@@ -272,7 +281,7 @@ export class GameManager {
                         const choicesJson = question.choices ? JSON.stringify(question.choices) : null;
                         const correctJson = this.encodeCorrectAnswer(question);
                         const numericConfigJson = question.numericConfig ? JSON.stringify(question.numericConfig) : null;
-                        const partsJson = question.type === 'matching' ? JSON.stringify(question.parts) : null;
+                        const partsJson = question.type === 'matching' || question.type === 'multipart' ? JSON.stringify(question.parts) : null;
 
                         await Question.create(
                             {
@@ -492,6 +501,10 @@ export class GameManager {
                 assert(parseMatchingResponse(answer.response, parts.length, choices.length) !== null, 400,
                     'Matching answers must pick a different choice for each part');
             }
+            if (question.type === 'multipart') {
+                const responses = parseMultipartResponse(answer.response, this.getMultipartParts(question).length);
+                assert(responses !== null, 400, 'Multipart answers must include one text answer per part');
+            }
 
             if (round.isFinal) {
                 assignedPoints.push(0);
@@ -545,8 +558,14 @@ export class GameManager {
 
                 let status: 'pending' | 'correct' | 'incorrect' = 'pending';
                 let awardedPoints = 0;
+                let partStatusesJson: string | null = null;
 
-                if (!answer.response.trim()) {
+                if (question.type === 'multipart') {
+                    const responses = parseMultipartResponse(answer.response, this.getMultipartParts(question).length)!;
+                    const partStatuses = initialPartStatuses(responses);
+                    partStatusesJson = JSON.stringify(partStatuses);
+                    ({ status, awardedPoints } = gradeMultipartParts(partStatuses, assignedPoint));
+                } else if (!answer.response.trim()) {
                     status = 'incorrect';
                     awardedPoints = round.isFinal ? -assignedPoint : 0;
                 } else if (question.type === 'numeric' && question.numericConfigJson) {
@@ -567,6 +586,7 @@ export class GameManager {
                         status,
                         awardedPoints,
                         updatedAt: submittedAt,
+                        partStatusesJson,
                     },
                     { transaction }
                 );
@@ -667,8 +687,18 @@ export class GameManager {
                 const question = await Question.findByPk(grade.questionId, { transaction });
                 assert(question, 404, 'Question not found');
 
+                let status = grade.status;
                 let awarded = 0;
-                if (grade.awardedPoints !== undefined) {
+                let partStatusesJson = result.partStatusesJson;
+                if (grade.partStatuses !== undefined) {
+                    assert(question.type === 'multipart', 400, 'Part grades are only allowed for multipart questions');
+                    const partCount = this.getMultipartParts(question).length;
+                    assert(Array.isArray(grade.partStatuses) && grade.partStatuses.length === partCount &&
+                        grade.partStatuses.every((entry) => ['pending', 'correct', 'incorrect'].includes(entry)),
+                    400, 'partStatuses must list a valid grade for each part');
+                    ({ status, awardedPoints: awarded } = gradeMultipartParts(grade.partStatuses, result.assignedPoint ?? 0));
+                    partStatusesJson = JSON.stringify(grade.partStatuses);
+                } else if (grade.awardedPoints !== undefined) {
                     // Use custom awarded points if provided (for partial credit)
                     awarded = grade.awardedPoints;
                 } else if ((question.type === 'numeric' || question.type === 'matching') && grade.status === result.status) {
@@ -681,7 +711,7 @@ export class GameManager {
 
                 const diff = awarded - result.awardedPoints;
 
-                await result.update({ status: grade.status, awardedPoints: awarded, updatedAt: nowUtc() }, { transaction });
+                await result.update({ status, awardedPoints: awarded, partStatusesJson, updatedAt: nowUtc() }, { transaction });
 
                 scoreDelta += diff;
             }
@@ -1000,6 +1030,7 @@ export class GameManager {
                             ? 'incorrect'
                             : 'pending',
                     awardedPoints: result?.awardedPoints ?? 0,
+                    partStatuses: result?.partStatusesJson ? JSON.parse(result.partStatusesJson) as PartStatus[] : null,
                 };
             });
 
@@ -1065,6 +1096,7 @@ export class GameManager {
         let correctChoiceIndices: number[] | null = null;
         let correctAnswerText: string | null = null;
         let correctMatches: number[] | null = null;
+        let correctPartAnswers: string[] | null = null;
 
         if (shouldReveal && correct !== null) {
             if (row.type === 'mcq') {
@@ -1075,6 +1107,8 @@ export class GameManager {
                 }
             } else if (row.type === 'matching') {
                 correctMatches = Array.isArray(correct) ? correct as number[] : null;
+            } else if (row.type === 'multipart') {
+                correctPartAnswers = Array.isArray(correct) ? correct as string[] : null;
             } else if (typeof correct === 'string') {
                 correctAnswerText = correct;
             } else if (typeof correct === 'number') {
@@ -1082,8 +1116,8 @@ export class GameManager {
             }
         }
 
-        const questionType: QuestionType = row.type === 'mcq' || row.type === 'numeric' || row.type === 'matching'
-            ? row.type
+        const questionType: QuestionType = ['mcq', 'numeric', 'matching', 'multipart'].includes(row.type)
+            ? row.type as QuestionType
             : 'open';
 
         return {
@@ -1098,7 +1132,14 @@ export class GameManager {
             correctAnswerText,
             numericConfig: shouldReveal ? numericConfig ?? null : null,
             correctMatches,
+            correctPartAnswers,
         };
+    }
+
+    private getMultipartParts(question: Question): string[] {
+        const parts = question.partsJson ? JSON.parse(question.partsJson) as string[] : [];
+        assert(parts.length > 0, 500, 'Multipart question is missing parts');
+        return parts;
     }
 
     private getMatchingShape(question: Question): { parts: string[]; choices: string[] } {
@@ -1184,10 +1225,12 @@ export class GameManager {
             });
             round.questions.forEach((question, qIndex) => {
                 assert(question, 400, `Question ${qIndex + 1} in round ${index + 1} is invalid`);
-                assert(['mcq', 'open', 'numeric', 'matching'].includes(question.type), 400, 'Question type must be mcq, open, numeric, or matching');
+                assert(['mcq', 'open', 'numeric', 'matching', 'multipart'].includes(question.type), 400, 'Question type must be mcq, open, numeric, matching, or multipart');
                 assert(typeof question.text === 'string' && question.text.trim().length > 0, 400, 'Question text is required');
                 if (question.type === 'matching') {
                     this.validateMatchingQuestion(question, !!round.isFinal);
+                } else if (question.type === 'multipart') {
+                    this.validateMultipartQuestion(question, !!round.isFinal);
                 } else if (question.type === 'mcq') {
                     assert(Array.isArray(question.choices) && question.choices.length >= 2, 400, 'MCQ questions require at least two choices');
                     if (question.correctChoiceIndices) {
@@ -1234,6 +1277,15 @@ export class GameManager {
         assert(new Set(correctMatches).size === correctMatches.length, 400, 'correctMatches must use each choice at most once');
     }
 
+    private validateMultipartQuestion(question: ImportQuestion, isFinal: boolean): void {
+        assert(!isFinal, 400, 'Multipart questions are not allowed in the final round');
+        const isTextList = (list: unknown): list is string[] => Array.isArray(list) &&
+            list.every((entry) => typeof entry === 'string' && entry.trim().length > 0);
+        assert(isTextList(question.parts) && question.parts.length >= 2, 400, 'Multipart questions require at least two parts');
+        assert(isTextList(question.answers) && question.answers.length === question.parts.length, 400,
+            'Multipart questions require one answer per part');
+    }
+
     private encodeCorrectAnswer(question: ImportQuestion): string | null {
         if (question.type === 'mcq') {
             if (Array.isArray(question.correctChoiceIndices)) {
@@ -1246,6 +1298,9 @@ export class GameManager {
         }
         if (question.type === 'matching') {
             return JSON.stringify(question.correctMatches);
+        }
+        if (question.type === 'multipart') {
+            return JSON.stringify(question.answers);
         }
         return question.answer ? JSON.stringify(question.answer) : null;
     }

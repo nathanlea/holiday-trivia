@@ -1481,6 +1481,49 @@ button:disabled {
     margin-bottom: 0.25rem;
 }
 
+.multipart-grade {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.5rem;
+}
+
+.multipart-grade legend {
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+}
+
+.multipart-grade:disabled {
+    opacity: 0.65;
+}
+
+.multipart-grade-part {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-left: 4px solid var(--holiday-border);
+    border-radius: 0.4rem;
+    background: var(--holiday-surface-alt);
+}
+
+.multipart-grade-part p {
+    margin: 0.2rem 0;
+}
+
+.multipart-grade-part--correct {
+    border-left-color: var(--holiday-green-light);
+    background: var(--holiday-success-bg);
+}
+
+.multipart-grade-part--incorrect {
+    border-left-color: var(--holiday-red);
+    background: var(--holiday-danger-bg);
+}
+
 .scoreboard-display-footer .connection-indicator.online {
     color: #b7f7cb;
     background: #ffffff14;
@@ -2539,6 +2582,15 @@ button:disabled {
 
 .gamemaster-submissions-page .partial-credit-controls {
     padding: 0.6rem;
+}
+
+.gamemaster-submissions-page .multipart-grade .grade-toggle {
+    grid-template-columns: repeat(2, auto);
+}
+
+.gamemaster-submissions-page .multipart-grade .grade-button {
+    padding: 0.5rem 0.9rem;
+    white-space: nowrap;
 }
 
 .gamemaster-submissions-page .partial-credit-buttons {

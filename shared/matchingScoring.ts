@@ -48,8 +48,12 @@ export function gradeMatchingResponse(
     const correctCount = selections.filter((choice, index) => choice !== null && choice === correctMatches[index]).length;
     return {
         status: correctCount > 0 ? 'correct' : 'incorrect',
-        // Each correct part earns an equal share; the total is rounded to a whole point.
-        awardedPoints: Math.round(assignedPoints * correctCount / correctMatches.length),
+        awardedPoints: partCreditPoints(assignedPoints, correctCount, correctMatches.length),
         correctCount,
     };
+}
+
+/** Each correct part earns an equal share of the points; the total is rounded to a whole point. */
+export function partCreditPoints(assignedPoints: number, correctCount: number, partCount: number): number {
+    return Math.round(assignedPoints * correctCount / partCount);
 }

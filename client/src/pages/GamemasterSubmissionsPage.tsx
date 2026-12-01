@@ -6,6 +6,8 @@ import { useTriviaSocket } from '../hooks/useTriviaSocket';
 import { loadHostSession } from '../hostSession';
 import NumericGradeComparison from '../components/NumericGradeComparison';
 import MatchingGradeComparison from '../components/MatchingGradeComparison';
+import MultipartGradePanel, { currentPartStatuses } from '../components/MultipartGradePanel';
+import { initialPartStatuses, parseMultipartResponse } from '@shared/multipartScoring';
 
 type SubmissionStatus = SubmissionView['answers'][number]['status'];
 type QueueFilter = 'all' | 'in_review' | 'graded' | 'waiting';
@@ -178,7 +180,13 @@ function GamemasterSubmissionsPage(): JSX.Element {
         }
     }, [selectedTeamId, queueFilter]);
 
-    const handleGradeChange = async (submissionId: string, questionId: string, status: SubmissionStatus, awardedPoints?: number) => {
+    const handleGradeChange = async (
+        submissionId: string,
+        questionId: string,
+        status: SubmissionStatus,
+        awardedPoints?: number,
+        partStatuses?: SubmissionStatus[],
+    ) => {
         if (savingRef.current) {
             setFeedback({ message: 'Please wait for the current grade to finish saving.', kind: 'info' });
             return;
@@ -197,9 +205,9 @@ function GamemasterSubmissionsPage(): JSX.Element {
         try {
             setWorking(true);
             setFeedback({ message: `Saving grade for ${submission.teamName}...`, kind: 'info' });
-            await gradeSubmission(gameCode, pin, submissionId, [{
-                questionId, status, awardedPoints: awardedPoints ?? defaultPoints,
-            }]);
+            await gradeSubmission(gameCode, pin, submissionId, [partStatuses
+                ? { questionId, status, partStatuses }
+                : { questionId, status, awardedPoints: awardedPoints ?? defaultPoints }]);
             setFeedback({ message: `Grade saved for ${submission.teamName}. Total updated.`, kind: 'success' });
         } catch (error) {
             setFeedback({ message: `Grade not saved. ${error instanceof Error ? error.message : 'Unable to save grade.'} Please retry.`, kind: 'error' });
@@ -356,6 +364,14 @@ function GamemasterSubmissionsPage(): JSX.Element {
                                                 const hasChoices = Boolean(question?.choices && question.choices.length) && question?.type !== 'matching';
                                                 const fullPoints = selectedRound?.isFinal
                                                     ? selectedSubmission.wagerAmount ?? 0 : answer.pointValue ?? 0;
+                                                const isMultipart = question?.type === 'multipart';
+                                                const partCount = question?.parts?.length ?? 0;
+                                                // Whole-question buttons on a multipart answer set every part at once.
+                                                const allParts = (status: SubmissionStatus) => !isMultipart || !question
+                                                    ? undefined
+                                                    : status === 'pending'
+                                                        ? initialPartStatuses(parseMultipartResponse(answer.response, partCount) ?? Array(partCount).fill(''))
+                                                        : currentPartStatuses(question, answer).map(() => status);
                                                 return (
                                                     <article key={answer.questionId} className="submission-answer">
                                                         <div className="submission-answer-content">
@@ -380,7 +396,7 @@ function GamemasterSubmissionsPage(): JSX.Element {
                                                                     </span>
                                                                 </div>
                                                             </header>
-                                                            {question?.type !== 'matching' && (
+                                                            {question?.type !== 'matching' && !isMultipart && (
                                                                 <div>
                                                                     <span className="grading-response-label">Team answer</span>
                                                                     <p className="submission-answer-text">{answer.response || '—'}</p>
@@ -415,6 +431,21 @@ function GamemasterSubmissionsPage(): JSX.Element {
                                                                     status={answer.status}
                                                                 />
                                                             )}
+                                                            {isMultipart && question && (
+                                                                <MultipartGradePanel
+                                                                    question={question}
+                                                                    answer={answer}
+                                                                    assignedPoints={fullPoints}
+                                                                    disabled={working || !socket.connected}
+                                                                    onGradeParts={(partStatuses) => handleGradeChange(
+                                                                        selectedSubmission.id,
+                                                                        answer.questionId,
+                                                                        answer.status,
+                                                                        undefined,
+                                                                        partStatuses,
+                                                                    )}
+                                                                />
+                                                            )}
                                                         </div>
                                                         <fieldset className="grade-controls" disabled={working || !socket.connected}>
                                                             <legend>Grade this answer</legend>
@@ -433,6 +464,7 @@ function GamemasterSubmissionsPage(): JSX.Element {
                                                                             answer.questionId,
                                                                             'correct',
                                                                             undefined,
+                                                                            allParts('correct'),
                                                                         )
                                                                     }
                                                                 >
@@ -447,6 +479,7 @@ function GamemasterSubmissionsPage(): JSX.Element {
                                                                             answer.questionId,
                                                                             'incorrect',
                                                                             undefined,
+                                                                            allParts('incorrect'),
                                                                         )
                                                                     }
                                                                 >
@@ -461,6 +494,7 @@ function GamemasterSubmissionsPage(): JSX.Element {
                                                                             answer.questionId,
                                                                             'pending',
                                                                             undefined,
+                                                                            allParts('pending'),
                                                                         )
                                                                     }
                                                                 >
@@ -475,6 +509,7 @@ function GamemasterSubmissionsPage(): JSX.Element {
                                                                     <div className="partial-credit-controls">
                                                                         <span className="partial-credit-label">Partial Credit:</span>
                                                                         <div className="partial-credit-buttons">
+                                                                            {!isMultipart && (<>
                                                                             <button
                                                                                 type="button"
                                                                                 className={`grade-button grade-button--partial${draftStatus !== 'pending' && answer.awardedPoints === pts80 ? ' active' : ''}`}
@@ -503,6 +538,7 @@ function GamemasterSubmissionsPage(): JSX.Element {
                                                                             >
                                                                                 50% ({pts50} pts)
                                                                             </button>
+                                                                            </>)}
                                                                             <button
                                                                                 type="button"
                                                                                 className="grade-button grade-button--partial"

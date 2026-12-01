@@ -781,9 +781,10 @@ function GamemasterPage({ onConnectionStatusChange, onSessionChange }: Gamemaste
                                         <ul className="choices-preview">
                                             {question.parts.map((part, index) => {
                                                 const match = question.correctMatches?.[index];
+                                                const answer = match != null ? question.choices?.[match] : question.correctPartAnswers?.[index];
                                                 return (
                                                     <li key={index}>
-                                                        {part}{match != null && question.choices?.[match] ? ` → ${question.choices[match]}` : ''}
+                                                        {part}{answer ? ` → ${answer}` : ''}
                                                     </li>
                                                 );
                                             })}

@@ -1,6 +1,6 @@
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from 'vitest';
 import GameManager from '../gameManager';
-import { initializeDatabase, sequelize, Round, Question, Submission, Team } from '../db';
+import { initializeDatabase, sequelize, Round, Question, Submission, SubmissionResult, Team } from '../db';
 
 async function getRoundByMode(gameId: string, mode: string) {
     return Round.findOne({ where: { gameId, mode }, order: [['roundIndex', 'ASC']] });
@@ -686,6 +686,74 @@ describe('GameManager scoring', () => {
             await expect(importWith({ ...matchingQuestion, correctMatches: [1, 1, 2] })).rejects.toThrow('at most once');
             await expect(importWith({ ...matchingQuestion, choices: ['1990', '2003'] })).rejects.toThrow('one choice per part');
             await expect(importWith(matchingQuestion, true)).rejects.toThrow('not allowed in the final round');
+        });
+    });
+
+    describe('multipart questions', () => {
+        const multipartQuestion = {
+            type: 'multipart',
+            text: 'Name the three ghosts that visit Scrooge.',
+            parts: ['First ghost', 'Second ghost', 'Third ghost'],
+            answers: ['Christmas Past', 'Christmas Present', 'Christmas Yet to Come'],
+        };
+
+        async function submitMultipart(response: string) {
+            const game = await manager.createGame('Multipart Test', '123456');
+            await manager.importGameData(game.code, '123456', {
+                rounds: [{ pointOptions: [7], questions: [multipartQuestion] }],
+            });
+            const team = await manager.joinTeam(game.code, 'Alpha Team');
+            const round = await getRoundByMode(game.id, 'standard');
+            const question = await Question.findOne({ where: { roundId: round!.id } });
+            await manager.openRound(game.code, '123456', round!.id);
+            await manager.submitAnswers(game.code, team.teamId, team.teamToken, round!.id, [
+                { questionId: question!.id, response, pointValue: 7 },
+            ]);
+            const submission = await Submission.findOne({ where: { teamId: team.teamId } });
+            const grade = (grades: object) => manager.gradeSubmission(game.code, '123456', submission!.id, [
+                { questionId: question!.id, status: 'pending', ...grades },
+            ]);
+            const score = async () => (await Team.findByPk(team.teamId))?.score;
+            return { grade, score, submission: submission!, questionId: question!.id };
+        }
+
+        it('marks blank parts incorrect and awards a rounded third per part the grader marks correct', async () => {
+            const { grade, score, submission } = await submitMultipart('["Past","Present",""]');
+            const view = async () => (await SubmissionResult.findOne({ where: { submissionId: submission.id } }))!;
+
+            expect(JSON.parse((await view()).partStatusesJson!)).toEqual(['pending', 'pending', 'incorrect']);
+            expect((await view()).status).toBe('pending');
+
+            await grade({ partStatuses: ['correct', 'pending', 'incorrect'] });
+            expect(await score()).toBe(2);
+            expect((await view()).status).toBe('pending');
+
+            await grade({ partStatuses: ['correct', 'correct', 'incorrect'] });
+            expect(await score()).toBe(5);
+            expect((await view()).status).toBe('correct');
+            expect((await Submission.findByPk(submission.id))?.status).toBe('graded');
+
+            await grade({ partStatuses: ['incorrect', 'incorrect', 'incorrect'] });
+            expect(await score()).toBe(0);
+            expect((await view()).status).toBe('incorrect');
+        });
+
+        it('auto-grades an all-blank answer as incorrect', async () => {
+            const { submission } = await submitMultipart('');
+
+            expect((await Submission.findByPk(submission.id))?.status).toBe('graded');
+        });
+
+        it('rejects malformed part grades and imports', async () => {
+            const { grade } = await submitMultipart('["a","b","c"]');
+            await expect(grade({ partStatuses: ['correct', 'correct'] })).rejects.toThrow('valid grade for each part');
+
+            const game = await manager.createGame('Multipart Import', '123456');
+            const importWith = (question: object, isFinal = false) => manager.importGameData(game.code, '123456', {
+                rounds: [{ pointOptions: isFinal ? [0] : [5], isFinal, questions: [question] }],
+            });
+            await expect(importWith({ ...multipartQuestion, answers: ['Past', 'Present'] })).rejects.toThrow('one answer per part');
+            await expect(importWith(multipartQuestion, true)).rejects.toThrow('not allowed in the final round');
         });
     });
 });

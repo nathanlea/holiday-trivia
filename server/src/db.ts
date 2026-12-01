@@ -78,6 +78,10 @@ async function addMissingColumns(): Promise<void> {
     if (!questionColumns.parts_json) {
         await queryInterface.addColumn('questions', 'parts_json', { type: DataTypes.TEXT, allowNull: true });
     }
+    const resultColumns = await queryInterface.describeTable('submission_results');
+    if (!resultColumns.part_statuses_json) {
+        await queryInterface.addColumn('submission_results', 'part_statuses_json', { type: DataTypes.TEXT, allowNull: true });
+    }
 }
 
 export { Game, Question, Round, Submission, SubmissionResult, Team, Wager };

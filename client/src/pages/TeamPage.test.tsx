@@ -133,6 +133,23 @@ describe('Optional answers and advisory team timer', () => {
         }));
     });
 
+    it('submits one trimmed free-text answer per multipart part', async () => {
+        state.currentRound!.questions = [{
+            id: 'question', order: 0, type: 'multipart', text: 'Name three reindeer',
+            parts: ['First', 'Second', 'Third'],
+        }];
+        render();
+        const inputs = renderer!.root.findByProps({ className: 'matching-parts' }).findAllByType('input');
+        expect(inputs).toHaveLength(3);
+        act(() => inputs[0].props.onChange({ target: { value: ' Rudolph ' } }));
+        act(() => renderer!.root.findByProps({ className: 'matching-parts' }).findAllByType('input')[2]
+            .props.onChange({ target: { value: 'Comet' } }));
+        await act(async () => { await renderer!.root.findByType('form').props.onSubmit({ preventDefault: vi.fn() }); });
+        expect(submitAnswers).toHaveBeenCalledWith(expect.objectContaining({
+            answers: [{ questionId: 'question', response: '["Rudolph","","Comet"]', pointValue: 10 }],
+        }));
+    });
+
     it('does not show an answer form or floating timer once the host closes the round', () => {
         state.currentRound!.status = 'closed';
         render();

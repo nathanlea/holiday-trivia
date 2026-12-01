@@ -86,7 +86,8 @@
             "label": "Holiday Movies",
             "pointOptions": [
                 7,
-                9
+                9,
+                11
             ],
             "timeLimitSeconds": 60,
             "questions": [
@@ -117,6 +118,22 @@
                     "type": "open",
                     "text": "What is the name of the Grinch's dog?",
                     "answer": "Max"
+                },
+                {
+                    "id": "q7",
+                    "type": "multipart",
+                    "text": "Name the three ghosts that visit Scrooge in 'A Christmas Carol'.",
+                    "parts": [
+                        "First ghost",
+                        "Second ghost",
+                        "Third ghost"
+                    ],
+                    "answers": [
+                        "Ghost of Christmas Past",
+                        "Ghost of Christmas Present",
+                        "Ghost of Christmas Yet to Come"
+                    ],
+                    "explanation": "The third is also called the Ghost of Christmas Future."
                 }
             ]
         },

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GameSummary, RoundQuestionView, RoundStateView } from '@shared/types';
 import { encodeMatchingResponse, parseMatchingResponse } from '@shared/matchingScoring';
+import { encodeMultipartResponse, parseMultipartResponse } from '@shared/multipartScoring';
 import { fetchOpenGame, joinTeam, submitAnswers, submitWager } from '../api';
 import { useTriviaSocket } from '../hooks/useTriviaSocket';
 
@@ -386,6 +387,22 @@ function TeamPage({ onConnectionStatusChange, onSessionChange }: TeamPageProps):
         });
     };
 
+    const getMultipartAnswers = (question: RoundQuestionView, response: string) => {
+        const partCount = question.parts?.length ?? 0;
+        return parseMultipartResponse(response, partCount) ?? Array.from({ length: partCount }, () => '');
+    };
+
+    const handleMultipartChange = (question: RoundQuestionView, partIndex: number, value: string) => {
+        setAnswers((prev) => {
+            const current = prev[question.id] ?? { response: '', pointValue: null };
+            const parts = getMultipartAnswers(question, current.response)
+                .map((entry, index) => (index === partIndex ? value : entry));
+            // Keep typed whitespace while editing; encodeMultipartResponse trims on submit.
+            const response = parts.some((entry) => entry) ? JSON.stringify(parts) : '';
+            return { ...prev, [question.id]: { ...current, response } };
+        });
+    };
+
     const handlePointValueChange = (questionId: string, value: number | null) => {
         setAnswers((prev) => {
             const next: Record<string, AnswerDraft> = { ...prev };
@@ -421,9 +438,12 @@ function TeamPage({ onConnectionStatusChange, onSessionChange }: TeamPageProps):
             setWorking(true);
             const answerPayload = currentRound.questions.map((question) => {
                 const draft = answers[question.id] ?? { response: '', pointValue: null };
+                const response = question.type === 'multipart'
+                    ? encodeMultipartResponse(getMultipartAnswers(question, draft.response))
+                    : draft.response.trim();
                 return {
                     questionId: question.id,
-                    response: draft.response.trim(),
+                    response,
                     pointValue: currentRound.isFinal ? null : draft.pointValue,
                 };
             });
@@ -683,6 +703,27 @@ function TeamPage({ onConnectionStatusChange, onSessionChange }: TeamPageProps):
                                                             );
                                                         })}
                                                     </select>
+                                                </label>
+                                            ))}
+                                        </fieldset>
+                                    );
+                                })() : question.type === 'multipart' ? (() => {
+                                    const partAnswers = getMultipartAnswers(question, draft.response);
+                                    return (
+                                        <fieldset className="matching-parts">
+                                            <legend>
+                                                Your Answers (optional) · each correct answer earns 1/{partAnswers.length} of the points
+                                            </legend>
+                                            {question.parts?.map((part, partIndex) => (
+                                                <label className="field" key={partIndex}>
+                                                    <span>{part}</span>
+                                                    <input
+                                                        type="text"
+                                                        maxLength={300}
+                                                        value={partAnswers[partIndex] ?? ''}
+                                                        onChange={(event) => handleMultipartChange(question, partIndex, event.target.value)}
+                                                        placeholder="Type your answer"
+                                                    />
                                                 </label>
                                             ))}
                                         </fieldset>

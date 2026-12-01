@@ -36,7 +36,7 @@ export interface NumericScoringConfig {
     }>;
 }
 
-export type QuestionType = 'mcq' | 'open' | 'numeric' | 'matching';
+export type QuestionType = 'mcq' | 'open' | 'numeric' | 'matching' | 'multipart';
 
 export interface RoundQuestionView {
     id: string;
@@ -44,7 +44,7 @@ export interface RoundQuestionView {
     type: QuestionType;
     text: string;
     choices?: string[];
-    /** Matching questions: prompts that each get one distinct choice. */
+    /** Matching questions: prompts that each get one distinct choice. Multipart questions: prompts that each get a free-text answer. */
     parts?: string[];
     explanation?: string | null;
     correctChoiceIndices?: number[] | null;
@@ -52,6 +52,8 @@ export interface RoundQuestionView {
     numericConfig?: NumericScoringConfig | null;
     /** Matching questions: correct choice index for each part (revealed to the gamemaster or after close). */
     correctMatches?: number[] | null;
+    /** Multipart questions: expected answer for each part (revealed to the gamemaster or after close). */
+    correctPartAnswers?: string[] | null;
 }
 
 export type RoundMode = 'standard' | 'final' | 'wager';
@@ -91,6 +93,8 @@ export interface SubmissionAnswerView {
     pointValue: number | null;
     status: 'pending' | 'correct' | 'incorrect';
     awardedPoints: number;
+    /** Multipart questions: the grader's mark for each part. */
+    partStatuses?: Array<'pending' | 'correct' | 'incorrect'> | null;
 }
 
 export interface SubmissionView {
